@@ -1,8 +1,9 @@
-import {FilesetResolver, HandLandmarker} from '../vendor/vision_bundle.mjs';
+
 
 const url = p => new URL(p, import.meta.url).href;
 
 export async function createTracker() {
+  const {FilesetResolver, HandLandmarker} = await import('../vendor/vision_bundle.mjs');
   const files = await FilesetResolver.forVisionTasks(url('../vendor/wasm'));
   const make = delegate => HandLandmarker.createFromOptions(files, {
     baseOptions: {modelAssetPath: url('../vendor/hand_landmarker.task'), delegate},
@@ -29,4 +30,9 @@ export function assignHands(result, previous) {
     out[side] = hands[0];
   }
   return out;
+}
+
+export function createAssigner() {
+  let previous = {Left:null, Right:null};
+  return result => previous = assignHands(result, previous);
 }

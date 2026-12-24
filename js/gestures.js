@@ -106,3 +106,12 @@ export function createCombiner(wait=180) {
     return out;
   };
 }
+
+// Both hands together. twisting says which wrists are mid-turn, so the cube is not dragged along.
+export function createGestures(config=CONFIG) {
+  const detect = {Left:createDetector('Left',config), Right:createDetector('Right',config)}, combine = createCombiner();
+  return function gestures(hands, t) {
+    const found = ['Left','Right'].map(s => detect[s](hands[s]?.world, t, hands[s]?.score)).filter(Boolean);
+    return {moves:combine(found, t), twisting:{Left:false,Right:false}};
+  };
+}
