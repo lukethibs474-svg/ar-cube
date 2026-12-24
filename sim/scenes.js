@@ -37,9 +37,10 @@ function visibility(faults,seconds,g){
 
 // opts: path, faults (none | dropouts | recorded), moves (list or null), gap (seconds between moves), seconds, seed, fidget
 export function makeScene({path:kind='still',faults='none',moves=null,gap=1.1,seconds=12,seed=1,fidget=0}={}){
-  const g=rng(seed), truth=path(kind,g), seen=visibility(faults,seconds,g), frames=[], events=[];
+  const g=rng(seed), truth=path(kind,g), frames=[], events=[];
   const style={elev:g.r(-.1,1.0),yaw:g.r(0,.4),scale:g.r(.88,1.1)}, speed=g.r(.75,1.45), strength=g.r(.7,1);  // people flick differently
   if(moves){let t=1.6; for(const m of moves){events.push({m,t:t*1000});t+=gap*g.r(.9,1.2);} seconds=t+.8;}
+  const seen=visibility(faults,seconds,rng(seed+1000));
   const wig=[0,1,2,3,4].map(()=>[g.r(.2,.6),g.r(0,6)]);
   const acts=(side,t)=>{const a={...REST};
     ['index','middle','ring','pinky','thumb'].forEach((n,i)=>{a[n]=fidget*(.5+.5*Math.sin(6.28*wig[i][0]*t+wig[i][1]+(side==='Left'?1:0)));});
