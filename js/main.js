@@ -1,18 +1,18 @@
 import {createCube, applyMove, isSolved, scramble, COLORS} from './cube.js';
-import {createDetector, createCombiner} from './gestures.js';
-import {createTracker, assignHands} from './tracking.js';
+import {createEngine} from './engine.js';
+import {createTracker} from './tracking.js';
 import {createRenderer} from './render.js';
-import {handPose} from './pose.js';
+import {createRecorder} from './recorder.js';
+import {createGuide} from './guide.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), over = $('over'), ctx = over.getContext('2d');
-const combine = createCombiner();
+const recorder = createRecorder();
 let cubies = createCube(), W = 0, H = 0;
 const view = createRenderer($('cube'), () => cubies);
-const detectors = {Left:createDetector('Left'), Right:createDetector('Right')};
-let hands = {Left:null, Right:null}, pose = null, seen = -1e9, lastVideoTime = -1, tracker;
-let timing = 'off', startAt = 0, debug = false;
-const recording = [], moveLog = [];
+let engine = createEngine(), hands = {Left:null, Right:null}, pose = null, lastVideoTime = -1, tracker, guide = null;
+const seen = {Left:0, Right:0};
+let timing = 'off', startAt = 0, debug = false, solved = false;
 
 function resize() {
   W = innerWidth; H = innerHeight;
@@ -28,17 +28,6 @@ function videoRect() {
   return {x:(W-w)/2, y:(H-h)/2, w, h};
 }
 const toScreen = (p,r) => ({x:r.x+p.x*r.w, y:r.y+p.y*r.h});
-
-function follow(target, t) {
-  if (!target) { if (t - seen > 600) pose = null; return; }   // hold briefly through dropouts
-  seen = t;
-  if (!pose) { pose = target; return; }
-  // Smooth jitter when still, keep up when moving.
-  const k = Math.min(0.9, 0.3 + 3*Math.hypot(target.x-pose.x, target.y-pose.y)/target.size);
-  for (const n of ['x','y']) pose[n] += (target[n]-pose[n])*k;
-  pose.size += (target.size-pose.size)*0.25;
-  for (const n of ['across','up','front']) pose[n] = pose[n].map((v,i) => v + (target[n][i]-v)*0.45);
-}
 
 // Redraw the thumbs from the camera on top of the cube, since they are in front of it.
 function drawHands(r) {
@@ -83,26 +72,41 @@ function drawNet() {
 }
 
 function move(m, t) {
+  solved = false;
   if (timing === 'ready' && !/^[xy]/.test(m)) { timing = 'running'; startAt = t; }
-  moveLog.push({t:Math.round(t), m});
+  recorder.note(t, {move:m}); guide?.move(m);
   $('last').textContent = m;
   view.turn(m, () => {
     applyMove(cubies, m); drawNet();
     if (timing === 'running' && isSolved(cubies)) {
       timing = 'off';
       $('time').textContent = ((performance.now()-startAt)/1000).toFixed(2);
-      $('status').textContent = 'Solved!';
+      $('status').textContent = 'Solved!'; solved = true;
     }
   });
 }
 
-function record(t) {
-  const hs = {};
-  for (const [s,h] of Object.entries(hands)) if (h) hs[s] = {
-    score:+h.score.toFixed(2), world:h.world.map(p=>[+p.x.toFixed(4),+p.y.toFixed(4),+p.z.toFixed(4)]),
-  };
-  recording.push({t:Math.round(t), hands:hs});
-  while (recording.length && t - recording[0].t > 15000) recording.shift();
+// What to tell the user about their hands.
+function handHint(now) {
+  for (const s of ['Left','Right']) if (hands[s]) seen[s] = now;
+  const gone = ['Left','Right'].filter(s => now - seen[s] > 900);
+  if (gone.length === 2) return 'Show both hands';
+  if (gone.length === 1) return `Move your ${gone[0].toLowerCase()} hand into view`;
+  return timing === 'ready' ? 'Timer starts on your first turn' : '';
+}
+
+function runGuide(now) {
+  const g = guide.tick(now);
+  if (g.started) recorder.note(now, {want:g.started.want ?? 'none'});
+  if (!g.done) return void ($('status').textContent = g.text);
+  const list = $('results').querySelector('ul');
+  list.replaceChildren(...guide.results.map(r => {
+    const li = document.createElement('li');
+    li.textContent = `${r.ok ? '✓' : '✗'} ${r.say}${r.ok ? '' : r.got.length ? `: read as ${r.got.join(' ')}` : ': not seen'}`;
+    return li;
+  }));
+  $('score').textContent = `${guide.results.filter(r => r.ok).length} of ${guide.results.length} read correctly`;
+  $('results').hidden = false; guide = null;
 }
 
 function frame(t) {
@@ -113,13 +117,12 @@ function frame(t) {
   if (video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     const now = performance.now();
-    hands = assignHands(tracker.detectForVideo(video, now), hands);
-    const found = ['Left','Right'].map(side => detectors[side](hands[side]?.world, now, hands[side]?.score)).filter(Boolean);
-    for (const m of combine(found, now)) if (pose) move(m, now);
-    record(now);
-    follow(handPose(hands, r, pose?.up), now);
-    if (timing !== 'running' && $('status').textContent !== 'Solved!')
-      $('status').textContent = pose ? (timing==='ready' ? 'Timer starts on your first turn' : '') : 'Show your hands';
+    const out = engine.step(tracker.detectForVideo(video, now), now, r);
+    ({hands, pose} = out);
+    for (const m of out.moves) move(m, now);
+    if ($('results').hidden) recorder.frame(now, hands, pose);   // keep a finished test as it was
+    if (guide) runGuide(now);
+    else if (!solved || handHint(now)) $('status').textContent = handHint(now);
     drawHands(r);
   }
   view.draw(performance.now(), pose, W, H);
@@ -147,7 +150,7 @@ async function start() {
 
 $('start').onclick = start;
 $('reset').onclick = () => {
-  cubies = createCube(); view.clear(); drawNet(); timing = 'off';
+  cubies = createCube(); view.clear(); drawNet(); timing = 'off'; solved = false;
   $('time').textContent = '0.00'; $('status').textContent = ''; $('last').textContent = '';
 };
 $('scramble').onclick = () => {
@@ -157,12 +160,20 @@ $('scramble').onclick = () => {
 };
 $('debug').onclick = () => {
   debug = !debug;
-  $('debug').setAttribute('aria-pressed', debug); $('copy').hidden = !debug;
+  $('debug').setAttribute('aria-pressed', debug); $('share').hidden = $('test').hidden = !debug;
 };
-$('copy').onclick = async () => {
+$('test').onclick = () => { $('results').hidden = true; recorder.keepAll(true); guide = createGuide(); };
+$('close').onclick = () => { $('results').hidden = true; recorder.keepAll(false); };
+
+// Opens the share sheet with a small text file; copies the text where sharing files is not possible.
+async function share(button) {
+  const label = button.textContent, r = videoRect();
+  const text = recorder.text({w:W, h:H, video:[video.videoWidth, video.videoHeight], rect:[r.x,r.y,r.w,r.h].map(Math.round)});
+  const file = new File([text], 'cube-recording.txt', {type:'text/plain'});
   try {
-    await navigator.clipboard.writeText(JSON.stringify({frames:recording, moves:moveLog.slice(-30)}));
-    $('copy').textContent = 'Copied';
-  } catch { $('copy').textContent = 'Copy failed'; }
-  setTimeout(()=>$('copy').textContent='Copy recording', 1500);
-};
+    if (navigator.canShare?.({files:[file]})) await navigator.share({files:[file]});
+    else { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; }
+  } catch (e) { if (e.name !== 'AbortError') button.textContent = 'Could not share'; }
+  setTimeout(() => button.textContent = label, 1500);
+}
+$('share').onclick = $('share2').onclick = e => share(e.currentTarget);
