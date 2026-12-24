@@ -2,6 +2,7 @@ import {createCube, applyMove, isSolved, scramble, COLORS} from './cube.js';
 import {createDetector} from './gestures.js';
 import {createTracker, assignHands} from './tracking.js';
 import {createRenderer} from './render.js';
+import {handPose} from './pose.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), over = $('over'), ctx = over.getContext('2d');
@@ -26,25 +27,16 @@ function videoRect() {
   return {x:(W-w)/2, y:(H-h)/2, w, h};
 }
 const toScreen = (p,r) => ({x:r.x+p.x*r.w, y:r.y+p.y*r.h});
-const mid = (a,b) => ({x:(a.x+b.x)/2, y:(a.y+b.y)/2});
-
-function targetPose(r) {
-  const {Left:L, Right:R} = hands;
-  if (!L || !R) return null;
-  const palm = h => { const a=toScreen(h.image[0],r), b=toScreen(h.image[9],r); return {c:mid(a,b), size:Math.hypot(a.x-b.x,a.y-b.y)}; };
-  const l = palm(L), rr = palm(R), c = mid(l.c, rr.c);
-  const dx = rr.c.x-l.c.x, dy = rr.c.y-l.c.y;
-  const size = Math.min(Math.max(Math.hypot(dx,dy)*0.55, (l.size+rr.size)*0.6), Math.min(W,H)*0.7);
-  const roll = Math.max(-0.6, Math.min(0.6, -Math.atan2(dy,dx)));
-  return {x:c.x, y:c.y, size, roll};
-}
 
 function follow(target, t) {
-  if (target) {
-    seen = t;
-    if (!pose) pose = target;
-    else for (const k in pose) pose[k] += (target[k]-pose[k])*0.35;
-  } else if (t - seen > 800) pose = null;   // hold briefly through dropouts
+  if (!target) { if (t - seen > 600) pose = null; return; }   // hold briefly through dropouts
+  seen = t;
+  if (!pose) { pose = target; return; }
+  // Smooth jitter when still, keep up when moving.
+  const k = Math.min(0.9, 0.3 + 3*Math.hypot(target.x-pose.x, target.y-pose.y)/target.size);
+  for (const n of ['x','y']) pose[n] += (target[n]-pose[n])*k;
+  pose.size += (target.size-pose.size)*0.25;
+  for (const n of ['across','up','front']) pose[n] = pose[n].map((v,i) => v + (target[n][i]-v)*0.45);
 }
 
 // Redraw the thumbs from the camera on top of the cube, since they are in front of it.
@@ -127,9 +119,9 @@ function frame(t) {
       if (m && pose) move(m, now);
     }
     record(now);
-    follow(targetPose(r), now);
+    follow(handPose(hands, r, pose?.up), now);
     if (timing !== 'running' && $('status').textContent !== 'Solved!')
-      $('status').textContent = pose ? (timing==='ready' ? 'Timer starts on your first turn' : '') : 'Show both hands';
+      $('status').textContent = pose ? (timing==='ready' ? 'Timer starts on your first turn' : '') : 'Show your hands';
     drawHands(r);
   }
   view.draw(performance.now(), pose, W, H);

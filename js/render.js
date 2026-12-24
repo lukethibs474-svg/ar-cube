@@ -43,6 +43,8 @@ export function createRenderer(canvas, getCubies) {
     pivot.rotation.set(0,0,0);
   }
 
+  const basis = new THREE.Matrix4(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3();
+  const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.3, 0));
   let anim = null;
   const queue = [];
   function resize(w,h) {
@@ -74,8 +76,11 @@ export function createRenderer(canvas, getCubies) {
       if (pose) {
         root.position.set(pose.x - w/2, h/2 - pose.y, 0);
         root.scale.setScalar(pose.size/3);
-        // Tipped so the top and right faces show.
-        root.rotation.set(0.45, -0.4, pose.roll, 'ZXY');
+        // Follow the hands, plus a slight tip so the top and right faces stay readable.
+        x.fromArray(pose.across).normalize(); y.fromArray(pose.up);
+        z.crossVectors(x, y).normalize(); y.crossVectors(z, x);
+        basis.makeBasis(x, y, z);
+        root.quaternion.setFromRotationMatrix(basis).multiply(tilt);
       }
       renderer.render(scene, camera);
     },
