@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>AR Cube</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="cube"></canvas>
+<canvas id="over"></canvas>
+
+<header>
+  <div id="time">0.00</div>
+  <div id="status"></div>
+</header>
+<canvas id="net" width="216" height="162" aria-label="All six faces of the cube"></canvas>
+<div id="last"></div>
+<nav hidden>
+  <button id="scramble">Scramble</button>
+  <button id="reset">Reset</button>
+  <button id="debug" aria-pressed="false">Debug</button>
+  <button id="copy" hidden>Copy recording</button>
+</nav>
+
+<section id="intro">
+  <h1>AR Cube</h1>
+  <p>Stand your iPhone between your chest and your hands, back camera facing your hands. Hold the floating cube with both hands, thumbs in front.</p>
+  <table>
+    <tr><th></th><th>Right hand</th><th>Left hand</th></tr>
+    <tr><th>Index flick</th><td>U</td><td>U'</td></tr>
+    <tr><th>Ring flick</th><td>D'</td><td>D</td></tr>
+    <tr><th>Thumb flick</th><td>F</td><td>F'</td></tr>
+    <tr><th>Wrist up</th><td>R</td><td>L'</td></tr>
+    <tr><th>Wrist down</th><td>R'</td><td>L</td></tr>
+  </table>
+  <p>Flick one finger sharply toward your palm. For wrist turns, rotate the hand, then bring it back.</p>
+  <button id="start">Start camera</button>
+  <p id="error" role="alert"></p>
+</section>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
