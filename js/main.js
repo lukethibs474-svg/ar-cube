@@ -1,11 +1,12 @@
 import {createCube, applyMove, isSolved, scramble, COLORS} from './cube.js';
-import {createDetector} from './gestures.js';
+import {createDetector, createCombiner} from './gestures.js';
 import {createTracker, assignHands} from './tracking.js';
 import {createRenderer} from './render.js';
 import {handPose} from './pose.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), over = $('over'), ctx = over.getContext('2d');
+const combine = createCombiner();
 let cubies = createCube(), W = 0, H = 0;
 const view = createRenderer($('cube'), () => cubies);
 const detectors = {Left:createDetector('Left'), Right:createDetector('Right')};
@@ -82,7 +83,7 @@ function drawNet() {
 }
 
 function move(m, t) {
-  if (timing === 'ready') { timing = 'running'; startAt = t; }
+  if (timing === 'ready' && !/^[xy]/.test(m)) { timing = 'running'; startAt = t; }
   moveLog.push({t:Math.round(t), m});
   $('last').textContent = m;
   view.turn(m, () => {
@@ -113,11 +114,8 @@ function frame(t) {
     lastVideoTime = video.currentTime;
     const now = performance.now();
     hands = assignHands(tracker.detectForVideo(video, now), hands);
-    for (const side of ['Left','Right']) {
-      const h = hands[side];
-      const m = detectors[side](h?.world, now, h?.score);
-      if (m && pose) move(m, now);
-    }
+    const found = ['Left','Right'].map(side => detectors[side](hands[side]?.world, now, hands[side]?.score)).filter(Boolean);
+    for (const m of combine(found, now)) if (pose) move(m, now);
     record(now);
     follow(handPose(hands, r, pose?.up), now);
     if (timing !== 'running' && $('status').textContent !== 'Solved!')

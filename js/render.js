@@ -64,7 +64,7 @@ export function createRenderer(canvas, getCubies) {
       if (!anim && queue.length) {
         anim = {...queue.shift(), start:t};
         const {axis, layer} = parseMove(anim.move);
-        getCubies().forEach((q,i) => { if (q.pos[axis]===layer) pivot.add(meshes[i]); });
+        getCubies().forEach((q,i) => { if (layer===null || q.pos[axis]===layer) pivot.add(meshes[i]); });
       }
       if (anim) {
         const u = Math.min(1, (t-anim.start)/TURN_MS), {axis, dir} = parseMove(anim.move);

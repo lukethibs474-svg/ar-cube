@@ -32,3 +32,8 @@ test('scramble undone solves', () => {
   [...s].reverse().forEach(m=>applyMove(c,invert(m)));
   assert.ok(isSolved(c));
 });
+test('whole cube rotations keep it solved', () => {
+  for (const m of ['x',"x'",'y',"y'"]) assert.ok(isSolved(applyMove(createCube(), m)));
+  const c = applyMove(createCube(), 'y');
+  assert.equal(c.find(q=>q.pos.join()==='-1,0,0').stickers.L, 'F');
+});

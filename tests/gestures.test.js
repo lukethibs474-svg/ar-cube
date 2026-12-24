@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDetector} from '../js/gestures.js';
+import {createDetector, createCombiner} from '../js/gestures.js';
 
 // Synthetic hand: wrist at origin, palm length 1. curl shortens a fingertip, roll tips the knuckles.
 function hand({index=0, middle=0, ring=0, thumb=0, roll=0, noise=0}={}, rand=Math.random) {
@@ -47,4 +47,15 @@ test('unclear movements are ignored', () => {
   assert.deepEqual(run('Right', [[0,{}],[2000,{index:0.5}]]), []);                        // slow
   assert.deepEqual(run('Right', [[0,{}],[3000,{}]], {noise:0.04}), []);                   // jitter
   assert.deepEqual(run('Right', stroke({index:0.5}), {score:0.5}), []);                   // low confidence
+});
+
+test('two-finger flick spins the whole cube', () => {
+  assert.deepEqual(run('Right', stroke({index:0.5,middle:0.45})), ['y']);
+  assert.deepEqual(run('Left',  stroke({index:0.5,middle:0.45})), ["y'"]);
+});
+test('wrists together tip the cube, alone they turn a face', () => {
+  const c = createCombiner();
+  assert.deepEqual([...c(['R'],0), ...c(["L'"],60)], ['x']);
+  assert.deepEqual([...c(["R'",'L'],500)], ["x'"]);
+  assert.deepEqual([...c(['R'],1000), ...c([],1100), ...c([],1200)], ['R']);
 });

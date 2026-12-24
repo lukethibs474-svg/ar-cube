@@ -17,8 +17,8 @@ const dist=(a,b)=>len(sub(a,b));
 const wrap=a=>Math.atan2(Math.sin(a), Math.cos(a));
 
 export const MOVES = {
-  Right: { index:'U',  ring:"D'", thumb:'F',  up:'R',  down:"R'" },
-  Left:  { index:"U'", ring:'D',  thumb:"F'", up:"L'", down:'L'  },
+  Right: { both:'y',  index:'U',  ring:"D'", thumb:'F',  up:'R',  down:"R'" },
+  Left:  { both:"y'", index:"U'", ring:'D',  thumb:"F'", up:"L'", down:'L'  },
 };
 
 export function features(lm) {
@@ -73,6 +73,12 @@ export function createDetector(hand, config=CONFIG) {
       if (still && t - last > config.cooldown) { armed = true; hist = [f]; }
       return null;
     }
+    // Index and middle together turn the whole cube.
+    const i = c.index/config.flick.index, mi = c.middle/config.flick.index;
+    if (i >= 1 && mi >= 1 && Math.min(i,mi) > Math.max(i,mi)*0.6 && c.ring < c.middle*0.75 && c.thumb < config.flick.thumb*0.6) {
+      armed = false; last = t;
+      return MOVES[hand].both;
+    }
     const scores = ['index','ring','thumb'].map(n => [n, c[n]/config.flick[n]]).sort((a,b)=>b[1]-a[1]);
     const [[best, s], [, second]] = scores;
     if (s < 1 || second > s*config.dominance) return null;
@@ -80,5 +86,23 @@ export function createDetector(hand, config=CONFIG) {
     if (best !== 'thumb' && c.middle > c[best]*0.8) return null;
     armed = false; last = t;
     return MOVES[hand][best];
+  };
+}
+
+// Both wrists turning the same way rotate the whole cube. A wrist turn waits briefly for its partner.
+const PAIRS = { "R L'":'x', "R' L":"x'" };
+export function createCombiner(wait=180) {
+  let held = null;
+  const isWrist = m => /^[RL]/.test(m);
+  return function combine(moves, t) {
+    const out = [];
+    for (const m of moves) {
+      const pair = held && (PAIRS[held.m+' '+m] || PAIRS[m+' '+held.m]);
+      if (pair) { out.push(pair); held = null; continue; }
+      if (held) { out.push(held.m); held = null; }
+      if (isWrist(m)) held = {m, t}; else out.push(m);
+    }
+    if (held && t - held.t >= wait) { out.push(held.m); held = null; }
+    return out;
   };
 }

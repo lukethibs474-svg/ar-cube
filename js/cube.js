@@ -21,16 +21,19 @@ export function rotate(v, a, dir) {
   return r;
 }
 
+// x and y turn the whole cube, in the same direction as R and U.
+const WHOLE = { x:'R', y:'U' };
 export function parseMove(m) {
-  const [axis, layer] = FACES[m[0]];
-  const dir = (m.endsWith("'") ? 1 : -1) * layer;
+  const [axis, side] = FACES[WHOLE[m[0]] || m[0]];
+  const layer = WHOLE[m[0]] ? null : side;
+  const dir = (m.endsWith("'") ? 1 : -1) * side;
   return {axis, layer, dir};
 }
 
 export function applyMove(cubies, m) {
   const {axis, layer, dir} = parseMove(m);
   for (const c of cubies) {
-    if (c.pos[axis] !== layer) continue;
+    if (layer !== null && c.pos[axis] !== layer) continue;
     c.pos = rotate(c.pos, axis, dir);
     c.stickers = Object.fromEntries(Object.entries(c.stickers)
       .map(([f,col]) => [key(rotate(normal(f), axis, dir)), col]));
