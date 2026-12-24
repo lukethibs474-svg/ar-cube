@@ -104,11 +104,14 @@ export function createAssigner() {
     doubt *= Math.exp(-Math.max(0, Math.min(...Object.values(track).map(h => h ? t-h.t : 1e9)) - LIVE)/2000);
     const dt = clamp(t-last, 0, 100); last = t;
 
-    let hands = (result.landmarks || []).map((image,i) => {
-      const world = result.worldLandmarks[i];
-      return {image, world, score:result.handedness[i]?.[0]?.score ?? 0, left:looksLeft(world),
+    // The tracker now and then returns results with holes in them. One bad number would stay in the cube for good.
+    let hands = (result?.landmarks || []).flatMap((image,i) => {
+      const world = result.worldLandmarks?.[i];
+      if (image?.length !== 21 || world?.length !== 21) return [];
+      return {image, world, score:result.handedness?.[i]?.[0]?.score ?? 0, left:looksLeft(world),
         x:mean(image,KNUCKLES,'x'), y:mean(image,KNUCKLES,'y'), size:PALM*spread(image)/(spread(world)||1) || 0.1};
     });
+    hands = hands.filter(h => Number.isFinite(h.x+h.y+h.left+h.size) && spread(h.world) > 0.01 && spread(h.image) > 0.001);
     if (hands.length === 2) hands = dropCopy(hands, t); else copySince = null;
 
     const found = {Left:null, Right:null};

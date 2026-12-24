@@ -70,3 +70,9 @@ test('no swaps while the cube tilts, hands drop out or ghosts appear', () => {
     assert.equal(swaps({path:'sway', faults:'recorded', seed}), 0);
   }
 });
+
+test('results with holes in them are skipped', () => {
+  const assign=createAssigner(), bad=v=>Array.from({length:21},()=>({x:v,y:v,z:v})), label=[[{score:.9}]];
+  for (const r of [null, {}, {landmarks:[bad(NaN)],worldLandmarks:[bad(0)],handedness:label}, {landmarks:[bad(.5)],worldLandmarks:[bad(0)],handedness:label}, {landmarks:[bad(.5)]}])
+    assert.deepEqual(assign(r,0), {Left:null,Right:null});
+});

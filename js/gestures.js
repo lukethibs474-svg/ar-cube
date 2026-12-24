@@ -167,7 +167,7 @@ export function createGestures(config=CONFIG) {
   // How far the other wrist pitched between two moments, or null if it was not in view.
   function meanwhile(side, from, to) {
     const at = time => other(side).frames.findLast(f => f.t <= time+w.lag), a = at(from), b = at(to);
-    return a && a !== b && from - a.t < w.memory && to - b.t < w.lag ? pitch(a.dir, b.dir) : null;
+    return a && b && a !== b && from - a.t < w.memory && to - b.t < w.lag ? pitch(a.dir, b.dir) : null;
   }
   // Pitch of this wrist from an earlier {t, dir} to frame f, not counting what the whole cube did.
   const ownPitch = (side, was, f) => pitch(was.dir, f.dir) - (meanwhile(side, was.t, f.t) ?? 0);

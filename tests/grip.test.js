@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGrip} from '../js/grip.js';
 import {makeScene, ACTIONS} from '../sim/scenes.js';
+import {trouble} from '../sim/trouble.js';
 
 const AX=['across','up','front'];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -56,4 +57,14 @@ test('turning faces does not leave it tilted or drag it away', () => {
 test('turning the phone keeps it in the hands', () => {
   const rows=play(makeScene({seconds:5,seed:2}),{rect:t=>t<2500?{x:0,y:0,w:720,h:1280}:{x:50,y:20,w:1440,h:2560}});
   const last=rows.at(-1); assert.ok(Math.hypot(last.p.x-50-2*last.f.true.x,last.p.y-20-2*last.f.true.y)<.25*2*last.f.true.size);
+});
+test('hands that never keep still are gripped all the same', () => {
+  for (const seed of [21,22,25]) for (const {f,p} of play(makeScene({path:'brisk',seconds:12,seed})).slice(90)) assert.ok(angle(p,f.true)<50, `${angle(p,f.true)} at ${f.t}, seed ${seed}`);
+});
+test('a palm seen back to front for seconds does not push the cube out of the hands', () => {
+  for (const seed of [21,22,23]) for (const {f,p} of play(trouble('flipped',makeScene({path:'sway',seconds:15,seed}),seed-20)).slice(90)) assert.ok(off(p,f)<.35, `${off(p,f)} at ${f.t}, seed ${seed}`);
+});
+test('after a stall or a while out of view it is soon back in the hands', () => {
+  const rows=play(trouble('elsewhere',makeScene({path:'sway',seconds:15,seed:3}),3)); let since=0;
+  for (const {f,p,t} of rows) { if (!f.sides.length) since=t; else if (t>2000 && t-since>700) assert.ok(off(p,f)<.4, `${off(p,f)} at ${t}`); }
 });
