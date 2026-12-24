@@ -1,13 +1,9 @@
-// Asks for each move in turn, so a recording says which move was meant.
-import {MOVES} from './gestures.js';
-
-const HOW = {index:'index flick', ring:'ring finger flick', thumb:'thumb flick', up:'wrist up, then back', down:'wrist down, then back', both:'index + middle flick'};
-const READY = 1300, DO = 2200;
+// Asks for each turn in turn, so a recording says which one was meant. Any finger will do.
+const NAMES = {U:'top layer', D:'bottom layer', R:'right side', L:'left side', F:'front'};
+const READY = 1500, DO = 3000;
 
 export function createGuide() {
-  const steps = ['index','ring','thumb','up','down','both'].flatMap(g =>
-    ['Right','Left'].map(side => ({say:`${side} ${HOW[g]}`, want:MOVES[side][g]})));
-  steps.push({say:'Both wrists up, then back', want:'x'}, {say:'Both wrists down, then back', want:"x'"});
+  const steps = ['U','R','F','L','D'].flatMap(f => [f, f+"'"]).map(m => ({say:`Turn the ${NAMES[m[0]]} ${m[1] ? 'the other way' : 'clockwise'}`, want:m}));
   steps.push({say:'Now just move and tilt the cube', want:null, long:6000});
   let i = -1, since = 0, open = false, got = [];
   const results = [];

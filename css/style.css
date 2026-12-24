@@ -1,6 +1,6 @@
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:#111;color:#fff;font:16px/1.45 system-ui,sans-serif;touch-action:none}
-video,#cube,#over{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+video,#cube,#over{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}
 header{position:fixed;top:env(safe-area-inset-top);left:0;right:0;text-align:center;padding:8px;text-shadow:0 1px 4px #000;pointer-events:none}
 #time{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums}
 #net{position:fixed;left:10px;top:calc(env(safe-area-inset-top) + 96px);width:96px;height:72px}

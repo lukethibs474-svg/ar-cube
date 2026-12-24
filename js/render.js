@@ -1,8 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
-import {COLORS, parseMove} from './cube.js';
+import {COLORS} from './cube.js';
 
 const ORDER = ['R','L','U','D','F','B'];   // BoxGeometry material order
-const TURN_MS = 130;
 
 export function createRenderer(canvas, getCubies) {
   const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
@@ -44,9 +43,7 @@ export function createRenderer(canvas, getCubies) {
   }
 
   const basis = new THREE.Matrix4(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3();
-  const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.3, 0));
-  let anim = null;
-  const queue = [];
+  let turning = null;
   function resize(w,h) {
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     renderer.setSize(w,h,false);
@@ -57,30 +54,22 @@ export function createRenderer(canvas, getCubies) {
 
   return {
     resize, sync,
-    clear() { queue.length = 0; anim = null; sync(); },
-    // apply() updates the cube state once the animation finishes.
-    turn(move, apply) { queue.push({move, apply}); },
-    draw(t, pose, w, h) {
-      if (!anim && queue.length) {
-        anim = {...queue.shift(), start:t};
-        const {axis, layer} = parseMove(anim.move);
-        getCubies().forEach((q,i) => { if (layer===null || q.pos[axis]===layer) pivot.add(meshes[i]); });
+    // layer: {axis, slice, angle} for a layer that is part-way round, or null.
+    draw(pose, layer, w, h) {
+      const id = layer ? layer.axis+','+layer.slice : null;
+      if (id !== turning) {
+        sync(); turning = id;
+        if (layer) getCubies().forEach((q,i) => { if (q.pos[layer.axis] === layer.slice) pivot.add(meshes[i]); });
       }
-      if (anim) {
-        const u = Math.min(1, (t-anim.start)/TURN_MS), {axis, dir} = parseMove(anim.move);
-        pivot.rotation.set(0,0,0);
-        pivot.rotation['xyz'[axis]] = dir*Math.PI/2*u;
-        if (u === 1) { const done = anim; anim = null; done.apply(); sync(); }
-      }
+      if (layer) pivot.rotation['xyz'[layer.axis]] = layer.angle;
       root.visible = !!pose;
       if (pose) {
         root.position.set(pose.x - w/2, h/2 - pose.y, 0);
         root.scale.setScalar(pose.size/3);
-        // Follow the hands, plus a slight tip so the top and right faces stay readable.
         x.fromArray(pose.across).normalize(); y.fromArray(pose.up);
         z.crossVectors(x, y).normalize(); y.crossVectors(z, x);
         basis.makeBasis(x, y, z);
-        root.quaternion.setFromRotationMatrix(basis).multiply(tilt);
+        root.quaternion.setFromRotationMatrix(basis);
       }
       renderer.render(scene, camera);
     },

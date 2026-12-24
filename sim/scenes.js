@@ -8,10 +8,12 @@ export function rng(seed){let s=seed>>>0;const u=()=>{s=s+0x6D2B79F5|0;let t=Mat
 const smooth=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
 const bump=(t,up,hold,down)=>t<0?0:t<up?smooth(t/up):t<up+hold?1:t<up+hold+down?1-smooth((t-up-hold)/down):0;
 const T=1.25;
-// What each move looks like: which hand, which fingers, or how far the wrist turns.
+// What each turn looks like: a finger pulls its layer and comes back, or a hand swings its side round, lets go by
+// moving away sideways, swings back and takes hold again, as on a real cube. 'held' turns swing back while holding.
 export const ACTIONS={ U:['Right',{index:1}], "U'":['Left',{index:1}], D:['Left',{ring:1,pinky:.5,middle:.2}], "D'":['Right',{ring:1,pinky:.5,middle:.2}],
-  F:['Right',{thumb:1}], "F'":['Left',{thumb:1}], y:['Right',{index:1,middle:1,ring:.2}], "y'":['Left',{index:1,middle:1,ring:.2}],
-  R:['Right',{twist:-T}], "R'":['Right',{twist:T}], L:['Left',{twist:T}], "L'":['Left',{twist:-T}], x:['Both',{twist:-T}], "x'":['Both',{twist:T}] };
+  F:['Right',{thumb:1}], "F'":['Left',{thumb:1}],
+  R:['Right',{twist:-T}], "R'":['Right',{twist:T}], L:['Left',{twist:T}], "L'":['Left',{twist:-T}] };
+const UNDO={R:"R'","R'":'R',L:"L'","L'":'L'}, HELD=.7;   // seconds between a held turn and turning it back
 
 function path(kind,g){
   const f=[0,0,0,0,0,0].map(()=>g.r(.8,1.2)), ph=f.map(()=>g.r(0,6.28)), s=(t,i,hz,A)=>A*Math.sin(2*Math.PI*hz*f[i]*t+ph[i])-A*Math.sin(ph[i]);
@@ -36,16 +38,24 @@ function visibility(faults,seconds,g){
 }
 
 // opts: path, faults (none | dropouts | recorded), moves (list or null), gap (seconds between moves), seconds, seed, fidget
-export function makeScene({path:kind='still',faults='none',moves=null,gap=1.1,seconds=12,seed=1,fidget=0}={}){
+export function makeScene({path:kind='still',faults='none',moves=null,gap=2.2,seconds=12,seed=1,fidget=0,held=false}={}){
   const g=rng(seed), truth=path(kind,g), frames=[], events=[];
-  const style={elev:g.r(-.1,1.0),yaw:g.r(0,.4),scale:g.r(.88,1.1)}, speed=g.r(.75,1.45), strength=g.r(.7,1);  // people flick differently
-  if(moves){let t=1.6; for(const m of moves){events.push({m,t:t*1000});t+=gap*g.r(.9,1.2);} seconds=t+.8;}
+  // Matched to how real empty hands hold the air: from the sides, and wider apart than the cube.
+  const style={elev:g.r(.1,.8),yaw:g.r(.7,1.2),scale:g.r(.88,1.1),apart:g.r(.04,.07)}, speed=g.r(.75,1.45), strength=g.r(.7,1);  // people flick differently
+  if(moves){let t=2; for(const m of moves){events.push({m,t:t*1000});if(held&&UNDO[m])events.push({m:UNDO[m],t:(t+HELD)*1000});t+=gap*g.r(.9,1.2);} seconds=t+.8;}
+  const at={Left:0,Right:0};   // how far each hand is twisted when an event comes
+  for(const e of events){const [s,v]=ACTIONS[e.m]; e.was=at[s]; at[s]=!v.twist||v.twist<0?0:v.twist;}
   const seen=visibility(faults,seconds,rng(seed+1000));
   const wig=[0,1,2,3,4].map(()=>[g.r(.2,.6),g.r(0,6)]);
   const acts=(side,t)=>{const a={...REST};
     ['index','middle','ring','pinky','thumb'].forEach((n,i)=>{a[n]=fidget*(.5+.5*Math.sin(6.28*wig[i][0]*t+wig[i][1]+(side==='Left'?1:0)));});
-    for(const e of events){const [s,v]=ACTIONS[e.m]; if(s!==side&&s!=='Both')continue; const u=t-e.t/1000-(s==='Both'&&side==='Left'?.03:0);
-      for(const n in v) a[n]+= n==='twist'? v[n]*(.85+.15*strength)*bump(u,.20*speed,.10,.32) : v[n]*strength*bump(u,.12*speed,.04,.22);}
+    // Before a swing the hand lets go, moves to where that swing starts (thumb low for thumb-up turns), and takes hold.
+    let twist=0;
+    for(const e of events){const [s,v]=ACTIONS[e.m]; if(s!==side)continue; const u=t-e.t/1000;
+      const from=v.twist<0?-v.twist:0;             // finger turns start from a level hand
+      if(Math.abs(from-e.was)>.1){ a.off+=.045*bump(u+.95,.15,.40,.20); twist+=(from-e.was)*smooth((u+.80)/.35); }
+      if(v.twist){ twist+=v.twist*smooth(u/(.20*speed)); } else for(const n in v) a[n]+=v[n]*strength*bump(u,.12*speed,.04,.22);}
+    a.twist+=twist;
     return a;};
   const err={Left:{r:[0,0,0],p:[0,0,0],weak:false,flip:0},Right:{r:[0,0,0],p:[0,0,0],weak:false,flip:0}};
   let t=0, ghost=0;

@@ -21,9 +21,10 @@ export function rotate(v, a, dir) {
   return r;
 }
 
-// x and y turn the whole cube, in the same direction as R and U.
-const WHOLE = { x:'R', y:'U' };
+// x, y and z turn the whole cube, in the same direction as R, U and F. M, E and S are the middle layers.
+const WHOLE = { x:'R', y:'U', z:'F' }, MIDDLE = { M:'L', E:'D', S:'F' };
 export function parseMove(m) {
+  if (MIDDLE[m[0]]) return {...parseMove(m.replace(m[0], MIDDLE[m[0]])), layer:0};
   const [axis, side] = FACES[WHOLE[m[0]] || m[0]];
   const layer = WHOLE[m[0]] ? null : side;
   const dir = (m.endsWith("'") ? 1 : -1) * side;
@@ -43,6 +44,12 @@ export function applyMove(cubies, m) {
 
 export function isSolved(cubies) {
   return Object.keys(FACES).every(f => new Set(cubies.map(c => c.stickers[f]).filter(Boolean)).size === 1);
+}
+
+// The name of a quarter turn: sign is +1 for counterclockwise seen from the positive end of the axis.
+export function moveName(axis, slice, sign) {
+  const m = [...'UDRLFBMES'].find(n => { const p = parseMove(n); return p.axis === axis && p.layer === slice; });
+  return parseMove(m).dir === sign ? m : m+"'";
 }
 
 export const invert = m => m.endsWith("'") ? m[0] : m + "'";

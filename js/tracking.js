@@ -55,7 +55,33 @@ export function looksLeft(world) {
   return 0.65*Math.tanh(3*point) - 0.35*Math.tanh(3*curl);
 }
 
+// For a frame or a few the tracker may see a hand upside down or with its fingers mixed up. A real hand cannot change
+// shape that fast, so such a frame is replaced by the last good shape at the new place, unless the new one lasts.
+export const GLITCH = {change:0.45, rate:3, last:60};   // share of the hand's size, more per second gone by, ms
+export function createDoubter(config=GLITCH) {
+  let good = null, odd = null;
+  const shape = h => {
+    const x = mean(h.image,KNUCKLES,'x'), y = mean(h.image,KNUCKLES,'y');
+    return {x, y, size:spread(h.image) || 1, points:h.image.map(p => [p.x-x, p.y-y])};
+  };
+  const differ = (a,b) => Math.sqrt(a.points.reduce((s,p,i) => s+(p[0]-b.points[i][0])**2+(p[1]-b.points[i][1])**2,0)/21)/Math.max(a.size,b.size);
+  return (hand, t) => {
+    if (!hand) return null;
+    const now = shape(hand);
+    if (good && t-good.t < 300 && differ(now,good.shape) > config.change+config.rate*Math.max(0,t-good.t-34)/1000) {
+      odd ||= {since:t};
+      if (t-odd.since < config.last) {
+        const dx = now.x-good.shape.x, dy = now.y-good.shape.y;
+        return {...good.hand, image:good.hand.image.map(p => ({x:p.x+dx, y:p.y+dy, z:p.z}))};
+      }
+    }
+    odd = null; good = {hand, shape:now, t};
+    return hand;
+  };
+}
+
 export function createAssigner() {
+  const believe = {Left:createDoubter(), Right:createDoubter()};
   let track = {Left:null, Right:null};   // {x, y, vx, vy, size, t} where each hand was last seen
   let doubt = 0;                         // evidence that the labels are swapped: 1 swaps them, negative is trust
   let last = 0, copySince = null;
@@ -145,6 +171,6 @@ export function createAssigner() {
       mate.y += moved.y + k*(h.y - mate.y);
     }
     const pick = h => h && {image:h.image, world:h.world, score:h.score};
-    return {Left:pick(found.Left), Right:pick(found.Right)};
+    return {Left:believe.Left(pick(found.Left), t), Right:believe.Right(pick(found.Right), t)};
   };
 }

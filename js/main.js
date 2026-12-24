@@ -10,7 +10,7 @@ const video = $('video'), over = $('over'), ctx = over.getContext('2d');
 const recorder = createRecorder();
 let cubies = createCube(), W = 0, H = 0;
 const view = createRenderer($('cube'), () => cubies);
-let engine = createEngine(), hands = {Left:null, Right:null}, pose = null, lastVideoTime = -1, tracker, guide = null;
+let engine = createEngine(), hands = {Left:null, Right:null}, pose = null, layer = null, wide = true, lastVideoTime = -1, tracker, guide = null;
 const seen = {Left:0, Right:0};
 let timing = 'off', startAt = 0, debug = false, solved = false;
 
@@ -22,30 +22,34 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-// Same crop as object-fit: cover.
+// Same place as object-fit: contain. Cropping the sides would cut off the hands.
 function videoRect() {
-  const s = Math.max(W/video.videoWidth, H/video.videoHeight), w = video.videoWidth*s, h = video.videoHeight*s;
+  const s = Math.min(W/video.videoWidth, H/video.videoHeight), w = video.videoWidth*s, h = video.videoHeight*s;
   return {x:(W-w)/2, y:(H-h)/2, w, h};
 }
 const toScreen = (p,r) => ({x:r.x+p.x*r.w, y:r.y+p.y*r.h});
 
-// Redraw the thumbs from the camera on top of the cube, since they are in front of it.
-function drawHands(r) {
+// Fingers in front of the cube are drawn again from the camera on top of it; the cube hides the ones behind.
+function drawHands(r, out) {
   ctx.clearRect(0,0,W,H);
   if (pose) {
+    const unit = pose.size/3;
     ctx.save(); ctx.beginPath();
-    for (const h of Object.values(hands)) {
-      if (!h) continue;
-      const a = toScreen(h.image[0],r), b = toScreen(h.image[9],r), radius = Math.hypot(a.x-b.x,a.y-b.y)*0.17;
-      for (const [i,j] of [[2,3],[3,4]]) {
-        const p = toScreen(h.image[i],r), q = toScreen(h.image[j],r);
-        for (let u=0;u<=1;u+=0.2) {
-          const x = p.x+(q.x-p.x)*u, y = p.y+(q.y-p.y)*u;
-          ctx.moveTo(x+radius,y); ctx.arc(x,y,radius,0,7);
-        }
+    for (const {thumb, joints} of out.fingers) for (let i=0;i<joints.length-1;i++) {
+      if (!thumb) continue;                       // thumbs are on the near side of the cube, fingers on the far side
+      const a = joints[i], b = joints[i+1];
+      for (let u=0;u<=1;u+=0.125) {
+        const x = a.x+(b.x-a.x)*u, y = a.y+(b.y-a.y)*u, radius = unit*0.42;
+        ctx.moveTo(x+radius,y); ctx.arc(x,y,radius,0,7);
       }
     }
     ctx.clip(); ctx.drawImage(video, r.x, r.y, r.w, r.h); ctx.restore();
+    // A soft glow where a finger touches, since it cannot be felt.
+    for (const p of out.touching) {
+      const g = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,unit*0.6);
+      g.addColorStop(0,'rgba(255,255,255,.55)'); g.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(p.x-unit,p.y-unit,unit*2,unit*2);
+    }
   }
   if (debug) for (const [side,h] of Object.entries(hands)) {
     if (!h) continue;
@@ -73,17 +77,15 @@ function drawNet() {
 
 function move(m, t) {
   solved = false;
-  if (timing === 'ready' && !/^[xy]/.test(m)) { timing = 'running'; startAt = t; }
+  if (timing === 'ready') { timing = 'running'; startAt = t; }
   recorder.note(t, {move:m}); guide?.move(m);
   $('last').textContent = m;
-  view.turn(m, () => {
-    applyMove(cubies, m); drawNet();
-    if (timing === 'running' && isSolved(cubies)) {
-      timing = 'off';
-      $('time').textContent = ((performance.now()-startAt)/1000).toFixed(2);
-      $('status').textContent = 'Solved!'; solved = true;
-    }
-  });
+  applyMove(cubies, m); view.sync(); drawNet();
+  if (timing === 'running' && isSolved(cubies)) {
+    timing = 'off';
+    $('time').textContent = ((t-startAt)/1000).toFixed(2);
+    $('status').textContent = 'Solved!'; solved = true;
+  }
 }
 
 // What to tell the user about their hands.
@@ -118,23 +120,38 @@ function frame(t) {
     lastVideoTime = video.currentTime;
     const now = performance.now();
     const out = engine.step(tracker.detectForVideo(video, now), now, r);
-    ({hands, pose} = out);
+    ({hands, pose, layer} = out);
+    if (out.whole.length) { out.whole.forEach(m => applyMove(cubies, m)); view.sync(); drawNet(); }
     for (const m of out.moves) move(m, now);
     if ($('results').hidden) recorder.frame(now, hands, pose);   // keep a finished test as it was
     if (guide) runGuide(now);
     else if (!solved || handHint(now)) $('status').textContent = handHint(now);
-    drawHands(r);
+    drawHands(r, out);
+    view.draw(pose, layer, W, H);
   }
-  view.draw(performance.now(), pose, W, H);
+}
+
+// The wide (0.5x) lens fits both whole hands in the picture, which matters more than anything else for tracking.
+// Its name is only known once the camera has been allowed, so the normal one opens first.
+async function openCamera() {
+  const open = v => navigator.mediaDevices.getUserMedia({audio:false, video:{...v, width:{ideal:1280}, height:{ideal:720}}});
+  const stop = () => video.srcObject?.getTracks().forEach(tr => tr.stop());
+  stop(); video.srcObject = await open({facingMode:{ideal:'environment'}});
+  const lens = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && /ultra.?wide/i.test(d.label));
+  if (wide && lens) {
+    stop();
+    try { video.srcObject = await open({deviceId:{exact:lens.deviceId}}); }
+    catch { wide = false; video.srcObject = await open({facingMode:{ideal:'environment'}}); }
+  }
+  $('lens').hidden = !lens; $('lens').textContent = wide ? '0.5x' : '1x';
+  await video.play();
 }
 
 async function start() {
   $('start').disabled = true; $('start').textContent = 'Loading…'; $('error').textContent = '';
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('This page needs https to use the camera.');
-    video.srcObject = await navigator.mediaDevices.getUserMedia({audio:false,
-      video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}});
-    await video.play();
+    await openCamera();
     tracker ||= await createTracker();
     $('intro').hidden = true; document.querySelector('nav').hidden = false;
     resize(); view.sync(); drawNet();
@@ -150,13 +167,18 @@ async function start() {
 
 $('start').onclick = start;
 $('reset').onclick = () => {
-  cubies = createCube(); view.clear(); drawNet(); timing = 'off'; solved = false;
+  cubies = createCube(); view.sync(); drawNet(); timing = 'off'; solved = false;
   $('time').textContent = '0.00'; $('status').textContent = ''; $('last').textContent = '';
 };
 $('scramble').onclick = () => {
   $('reset').onclick();
   scramble().forEach(m => applyMove(cubies, m));
   view.sync(); drawNet(); timing = 'ready';
+};
+$('lens').onclick = async () => {
+  wide = !wide; $('lens').disabled = true;
+  try { await openCamera(); engine = createEngine(); } catch (e) { $('status').textContent = `Camera: ${e.message}`; }
+  $('lens').disabled = false;
 };
 $('debug').onclick = () => {
   debug = !debug;

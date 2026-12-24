@@ -13,6 +13,7 @@ export const SUITE={
   'still, hands drop out':s=>({path:'still',faults:'dropouts',seed:s}), 'sway, hands drop out':s=>({path:'sway',faults:'dropouts',seed:s}),
   'still, as recorded':s=>({path:'still',faults:'recorded',seconds:20,seed:s}), 'sway, as recorded':s=>({path:'sway',faults:'recorded',seconds:20,seed:s}),
   'turns, held still':s=>({moves:shuffle(s),seed:s}), 'turns while swaying':s=>({path:'sway',moves:shuffle(s),seed:s}),
+  'turns back and forth':s=>({moves:shuffle(s),seed:s,held:true}),
   'turns, hands drop out':s=>({path:'sway',faults:'dropouts',moves:shuffle(s),seed:s}), 'turns, as recorded':s=>({path:'sway',faults:'recorded',moves:shuffle(s),seed:s}),
   'moving only, 10 min':s=>({path:['sway','brisk','tilt','depth'][s%4],faults:s%3===2?'dropouts':'none',seconds:600/Number(n),seed:s+50,fidget:.12}),
   'brisk, as recorded':s=>({path:'brisk',faults:'recorded',seconds:20,seed:s}), 'tilt, as recorded':s=>({path:'tilt',faults:'recorded',seconds:20,seed:s}),

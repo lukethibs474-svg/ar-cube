@@ -21,6 +21,7 @@
 <nav hidden>
   <button id="scramble">Scramble</button>
   <button id="reset">Reset</button>
+  <button id="lens" hidden>0.5x</button>
   <button id="debug" aria-pressed="false">Debug</button>
   <button id="test" hidden>Guided test</button>
   <button id="share" hidden>Share recording</button>
@@ -34,17 +35,10 @@
 
 <section id="intro">
   <h1>AR Cube</h1>
-  <p>Stand your iPhone between your chest and your hands, back camera facing your hands. Keep both whole hands in the picture. Hold them still for a moment as if gripping a cube, thumbs in front, and the cube settles between them. Then it moves with your hands.</p>
-  <table>
-    <tr><th></th><th>Right hand</th><th>Left hand</th></tr>
-    <tr><th>Index flick</th><td>U</td><td>U'</td></tr>
-    <tr><th>Ring flick</th><td>D'</td><td>D</td></tr>
-    <tr><th>Thumb flick</th><td>F</td><td>F'</td></tr>
-    <tr><th>Wrist up</th><td>R</td><td>L'</td></tr>
-    <tr><th>Wrist down</th><td>R'</td><td>L</td></tr>
-    <tr><th>Index + middle</th><td>spin y</td><td>spin y'</td></tr>
-  </table>
-  <p>Flick one finger sharply toward your palm. For wrist turns, keep both hands in the picture, rotate one hand, then bring it back. Turn both wrists together to tip the whole cube.</p>
+  <p>Stand your iPhone between your chest and your hands, back camera facing your hands. Keep both hands and wrists in the picture.</p>
+  <p>Hold your hands as if gripping a cube, with a cube-sized gap between them, and it appears there. Then use it like a real one: push a layer with any finger, or hold with one hand and turn with the other. Roll the whole cube with both hands to see another side.</p>
+  <p>Turn with one quick movement. Turning back undoes it, so to turn the same side again, pull that hand away sideways and take hold again.</p>
+  <p>A soft glow shows where you are touching it.</p>
   <button id="start">Start camera</button>
   <p id="error" role="alert"></p>
 </section>
