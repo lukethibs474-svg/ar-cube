@@ -1,6 +1,7 @@
 // Moonline: lie back and fish the night sky. WebXR (Quest) with a mouse fallback.
 import * as THREE from './vendor/three.module.js';
 import { KINDS, WHALE, buildCreature } from './creatures.js';
+import { createTackle } from './tackle.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -131,14 +132,11 @@ function drift(dt, t, origin, dir) {
   });
 }
 
-// ---------- line, hook, text ----------
-const hand = new THREE.Group(); // tip of your line, in world space
-hand.add(new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })), glow(0xffe9a8, 0.12, 0.7));
+// ---------- rod, line, text ----------
+const hand = new THREE.Group(); // where you hold the rod, in world space
 scene.add(hand);
-const lineGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(60), 3));
-const lineMat = new THREE.LineBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.8 });
-const line = new THREE.Line(lineGeo, lineMat); line.frustumCulled = false; scene.add(line);
-const hook = glow(0xffffff, 0.3); scene.add(hook);
+const tackle = createTackle(scene, glow);
+const hook = new THREE.Object3D(); // where the lure is while the line is out
 const reticle = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.09, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthTest: false }));
 scene.add(reticle);
 
@@ -243,14 +241,13 @@ function update(dt, t, origin, dir) {
   const aimNow = dir.clone().applyQuaternion(world.quaternion.clone().invert());
   aimSpeed = lastAim.angleTo(aimNow) / Math.max(dt, 0.001);
   lastAim.copy(aimNow);
-  const tip = hand.position;
+  const tip = tackle.tip;
   reticle.visible = state === 'idle' || state === 'title' || state === 'end';
   target = state === 'idle' ? aimed(origin, dir) : null;
   const aimPoint = target ? target.g.getWorldPosition(V()) : origin.clone().addScaledVector(dir, 4);
   reticle.position.copy(aimPoint); reticle.lookAt(origin);
   reticle.scale.setScalar(target ? 2.5 + Math.sin(t * 8) * 0.3 : 1);
   reticle.material.color.set(target ? 0xffe9a8 : 0xffffff);
-  line.visible = hook.visible = state === 'cast' || state === 'reel';
   creatures.forEach((c) => c.aura.material.opacity = c === target ? 0.8 : 0.35);
 
   if (state === 'title') {
@@ -262,8 +259,9 @@ function update(dt, t, origin, dir) {
     if (target && target !== idleTarget) buzz(0.15, 25);
     if (pressed && target) { fish = target; state = 'cast'; timer = 0; castFrom.copy(tip); tone(300, 0.3); buzz(0.3, 60); }
   } else if (state === 'cast') {
-    timer += dt / 0.35;
+    timer += dt / 0.45;
     hook.position.lerpVectors(castFrom, fish.g.getWorldPosition(V()), Math.min(timer, 1));
+    hook.position.addScaledVector(V(0, 1, 0).applyQuaternion(world.quaternion), Math.sin(Math.min(timer, 1) * Math.PI) * 0.8);
     if (timer >= 1) {
       state = 'reel'; progress = 0.15; strain = 0; phase = 'calm'; timer = rand(...fish.k.calm); beat = 0; fakeIn = rand(1, 2);
       flickIn = rand(0.8, 1.6); flickOpen = 0;
@@ -360,15 +358,19 @@ function update(dt, t, origin, dir) {
   drift(dt, t, origin, dir);
   if (state !== 'reel') ring.visible = false;
 
-  // sagging line from your hand to the hook; taut and red under strain
-  const p = lineGeo.attributes.position, sag = state === 'reel' && (held || phase === 'pull') ? 0.02 : 0.35;
-  for (let i = 0; i < 20; i++) {
-    const u = i / 19, v = V().lerpVectors(tip, hook.position, u);
-    v.addScaledVector(V(0, -1, 0).applyQuaternion(world.quaternion), Math.sin(u * Math.PI) * sag);
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  p.needsUpdate = true;
-  lineMat.color.set(0xffe9a8).lerp(new THREE.Color(0xff7a3c), clamp(strain, 0, 1));
+  // rod and line
+  const out = state === 'cast' || state === 'reel';
+  const reeling = state === 'reel' && held && phase !== 'pull' ? 1 + progress : 0;
+  tackle.update(dt, t, {
+    grip: hand.position,
+    aim: out ? hook.position : aimPoint,
+    down: V(0, -1, 0).applyQuaternion(world.quaternion),
+    end: out ? hook.position : null,
+    tension: state === 'reel' ? clamp((phase === 'pull' ? 0.35 : held ? 0.15 : 0) + strain, 0, 1) : 0,
+    taut: state === 'reel' && (held || phase === 'pull'),
+    shake: state !== 'reel' ? 0 : phase === 'pull' ? 0.035 : phase === 'warn' ? 0.012 : 0,
+    reeling,
+  });
 }
 let idleTarget = null;
 
