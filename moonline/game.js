@@ -1,5 +1,6 @@
 // Moonline: lie back and fish the night sky. WebXR (Quest) with a mouse fallback.
 import * as THREE from './vendor/three.module.js';
+import { KINDS, WHALE, buildCreature } from './creatures.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -24,7 +25,8 @@ addEventListener('resize', () => {
 // Everything you see hangs off `world`, which is turned to face wherever you're looking.
 const world = new THREE.Group();
 scene.add(world);
-world.add(new THREE.HemisphereLight(0xbfd0ff, 0x302050, 2.2));
+world.add(new THREE.HemisphereLight(0xcfdcff, 0x4a3478, 1.7));
+const moonlight = new THREE.DirectionalLight(0xfff0cc, 1.4); moonlight.position.set(-2, 3, 4); world.add(moonlight, moonlight.target);
 
 // ---------- sky ----------
 const skyColors = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() } };
@@ -64,66 +66,11 @@ moon.add(glow(0xffe9a8, 14, 0.5));
 world.add(moon);
 
 // ---------- creatures ----------
-// calm/pull: seconds of each phase. speed: reel progress per second. fake: harmless twitches.
-const KINDS = [
-  { name: 'Lamp Jelly', line: 'It hums lullabies to itself.', color: 0x7fe7ff, size: 0.34, calm: [2.5, 3.5], pull: [0.7, 1], speed: 0.24, swim: 0.3, shape: 'jelly' },
-  { name: 'Paper Koi', line: 'Folded from a lost love letter.', color: 0xff8a70, size: 0.3, calm: [1, 1.8], pull: [0.5, 0.8], speed: 0.27, swim: 0.9, shape: 'fish' },
-  { name: 'Puffstar', line: 'Puffs up when it says no.', color: 0xffd75e, size: 0.26, calm: [1.8, 2.8], pull: [1.2, 1.6], speed: 0.25, swim: 0.45, shape: 'puff', puffs: true },
-  { name: 'Ribbon Eel', line: 'A terrible liar. Ignore the twitches.', color: 0x9dff9a, size: 0.24, calm: [2.5, 3.5], pull: [0.8, 1.2], speed: 0.21, swim: 0.7, shape: 'eel', fake: true },
-  { name: 'Comet Snail', line: 'Was in a hurry, once.', color: 0xd59bff, size: 0.3, calm: [4, 6], pull: [0.6, 0.9], speed: 0.14, swim: 0.15, shape: 'snail' },
-];
-const WHALE = { name: 'The Sleeping Whale', line: 'It carries the morning on its back.', color: 0x8fb4ff, size: 1.1, calm: [2.5, 3.2], pull: [1.4, 1.8], speed: 0.1, swim: 0.12, shape: 'whale' };
-
-function buildCreature(k) {
-  const g = new THREE.Group(), body = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: k.color, emissive: k.color, emissiveIntensity: 0.45, roughness: 0.6, flatShading: true });
-  const dark = new THREE.MeshBasicMaterial({ color: 0x141432 });
-  const add = (geo, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, m = mat) => {
-    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); body.add(o); return o;
-  };
-  const ball = new THREE.IcosahedronGeometry(1, 2), cone = new THREE.ConeGeometry(1, 1, 8);
-  const eyes = (x, y, z, r) => { for (const s of [-1, 1]) add(ball, x, y, z * s, r, r, r, dark); };
-  const tail = [];
-  if (k.shape === 'jelly') {
-    add(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2));
-    for (let i = 0; i < 6; i++) tail.push(add(cone, Math.cos(i) * 0.6, -0.7, Math.sin(i) * 0.6, 0.09, -1.4, 0.09));
-    for (const s of [-0.35, 0.35]) add(ball, s, 0.35, 0.9, 0.1, 0.1, 0.1, dark);
-  } else if (k.shape === 'fish') {
-    add(ball, 0, 0, 0, 1.2, 0.6, 0.35);
-    tail.push(add(cone, -1.5, 0, 0, 0.6, 0.8, 0.12)); tail[0].rotation.z = -Math.PI / 2;
-    add(cone, 0, 0.7, 0, 0.35, 0.6, 0.08);
-    eyes(0.75, 0.12, 0.28, 0.12);
-  } else if (k.shape === 'puff') {
-    add(ball);
-    for (let i = 0; i < 16; i++) {
-      const d = V().setFromSphericalCoords(1, Math.acos(1 - (i + 0.5) / 8), i * 2.4);
-      add(cone, d.x * 1.15, d.y * 1.15, d.z * 1.15, 0.18, 0.6, 0.18).quaternion.setFromUnitVectors(V(0, 1, 0), d);
-    }
-    for (const s of [-0.35, 0.35]) add(ball, s, 0.2, 0.93, 0.13, 0.13, 0.13, dark);
-  } else if (k.shape === 'eel') {
-    for (let i = 0; i < 9; i++) { const r = 0.55 - i * 0.045; tail.push(add(ball, 0.8 - i * 0.55, 0, 0, r, r, r)); }
-    eyes(1.15, 0.2, 0.35, 0.11);
-  } else if (k.shape === 'snail') {
-    add(new THREE.TorusGeometry(0.55, 0.4, 10, 20), -0.2, 0.35, 0);
-    add(ball, 0.2, -0.45, 0, 1.3, 0.3, 0.45);
-    for (const s of [-0.25, 0.25]) { add(cone, 1.15, 0.05, s, 0.07, 0.8, 0.07); add(ball, 1.15, 0.5, s, 0.14, 0.14, 0.14, dark); }
-  } else { // whale
-    add(ball, 0, 0, 0, 1.5, 0.75, 0.8);
-    tail.push(add(cone, -1.75, 0.1, 0, 0.35, 1, 0.35)); tail[0].rotation.z = Math.PI / 2;
-    add(ball, -2.3, 0.2, 0, 0.25, 0.08, 0.8);
-    for (const s of [-1, 1]) add(ball, 0.1, -0.45, s * 0.8, 0.5, 0.08, 0.35);
-    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.22, 0.035, 0.035), 1.1, 0.05, s * 0.58, 1, 1, 1, dark);
-  }
-  body.scale.setScalar(k.size);
-  const aura = glow(k.color, k.size * 5, 0.35);
-  g.add(body, aura);
-  return { g, body, aura, tail, mat, k };
-}
-
 const creatures = [];
 function spawn(kind) {
   const c = buildCreature(kind);
-  c.home = kind === WHALE ? V(0, 0.6, -8) : V(rand(-3, 3), rand(-1.4, 2), rand(-7.5, -5));
+  c.aura = glow(kind.color, kind.size * 5, 0.25); c.g.add(c.aura);
+  c.home = kind === WHALE ? V(0, 0.6, -8) : V(rand(-3, 3), rand(-1.2, 2), rand(-7, -5));
   c.phase = rand(0, 9);
   c.g.position.copy(c.home);
   world.add(c.g);
@@ -134,12 +81,54 @@ function animate(c, t, dt) {
   const k = c.k, s = t * k.swim + c.phase;
   if (c !== fish) {
     const next = V(c.home.x + Math.sin(s) * 1.2, c.home.y + Math.sin(s * 1.7) * 0.4, c.home.z + Math.cos(s * 0.8) * 0.5);
-    if (k.shape !== 'jelly' && k.shape !== 'puff') c.body.rotation.y = Math.cos(s) >= 0 ? 0 : Math.PI;
+    // turn smoothly to face the way it is swimming (still a little towards you)
+    const face = ['jelly', 'puff'].includes(k.shape) ? 0 : Math.cos(s) >= 0 ? -0.35 : Math.PI + 0.35;
+    if (k.shape !== 'puff') c.body.rotation.y += (face - c.body.rotation.y) * Math.min(1, dt * 3);
     c.g.position.lerp(next, Math.min(1, dt * 1.5));
   }
-  if (k.shape === 'jelly') c.body.scale.set(1, 1 + Math.sin(t * 2.5) * 0.12, 1).multiplyScalar(k.size);
-  if (k.shape === 'fish') c.tail[0].rotation.y = Math.sin(t * 7) * 0.4;
-  if (k.shape === 'eel') c.tail.forEach((m, i) => (m.position.y = Math.sin(t * 4 - i * 0.7) * 0.35));
+  c.anim(t + c.phase);
+}
+
+// ---------- sparkles, hearts, bubbles ----------
+const bits = [];
+function emoji(ch) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.font = '52px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ff7d9c'; g.fillText(ch, 32, 36);
+  return new THREE.CanvasTexture(c);
+}
+const heart = emoji('\u2665');
+function burst(pos, color, n = 12, speed = 1, map = dot) {
+  for (let i = 0; i < n; i++) {
+    const o = glow(color, 0.12); o.material.map = map; o.position.copy(pos);
+    if (map === heart) o.material.blending = THREE.NormalBlending;
+    const v = V().randomDirection().multiplyScalar(speed * rand(0.4, 1));
+    if (map === heart) v.set(rand(-0.15, 0.15), rand(0.25, 0.5), 0);
+    world.add(o); bits.push({ o, v, life: 1 });
+  }
+}
+const bubbles = Array.from({ length: 7 }, () => {
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshStandardMaterial({ color: 0xbfe4ff, emissive: 0x4466aa, transparent: true, opacity: 0.35, roughness: 0.15 }));
+  b.add(glow(0xffffff, 0.12, 0.8)); b.children[0].position.set(-0.07, 0.07, 0.12);
+  const reset = (y) => b.position.set(rand(-2.8, 2.8), y, rand(-4.5, -3.2));
+  reset(rand(-1.5, 2.5)); world.add(b);
+  return { b, reset, wait: 0 };
+});
+function drift(dt, t, origin, dir) {
+  for (let i = bits.length - 1; i >= 0; i--) {
+    const p = bits[i]; p.life -= dt;
+    p.o.position.addScaledVector(p.v, dt); p.o.material.opacity = Math.max(0, p.life);
+    if (p.life <= 0) { world.remove(p.o); p.o.material.dispose(); bits.splice(i, 1); }
+  }
+  bubbles.forEach((u, i) => {
+    u.wait -= dt; u.b.visible = u.wait <= 0;
+    u.b.position.y += dt * (0.12 + i * 0.015); u.b.position.x += Math.sin(t + i) * dt * 0.08;
+    if (u.b.position.y > 2.8) u.reset(-1.8);
+    // just sweep your pointer through a bubble to pop it
+    if (u.b.visible && state === 'idle' && !target && dir.angleTo(u.b.getWorldPosition(V()).sub(origin)) < 0.055) {
+      burst(u.b.position, 0xbfe4ff, 9, 0.8); tone(rand(600, 1100), 0.12, 0.08); buzz(0.25, 20);
+      u.reset(-1.8); u.wait = rand(1, 4);
+    }
+  });
 }
 
 // ---------- line, hook, text ----------
@@ -191,7 +180,11 @@ function buzz(strength, ms) {
 
 // ---------- game ----------
 let state = 'title', fish = null, target = null, order = [], caught = 0;
-let held = false, pressed = false, progress = 0, strain = 0, timer = 0, pulling = false, beat = 0, fakeIn = 0, note = 0, noteText = ['', ''];
+let held = false, pressed = false, progress = 0, strain = 0, timer = 0, phase = 'calm', beat = 0, fakeIn = 0, note = 0, noteText = ['', ''];
+let flickIn = 0, flickOpen = 0, love = 0, purr = 0, aimSpeed = 0;
+const lastAim = V(0, 0, -1);
+const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 8, 48), new THREE.MeshBasicMaterial({ color: 0xffd75e }));
+world.add(ring); ring.visible = false;
 const castFrom = V(), stuck = V(), trophies = [];
 const comet = glow(0xffffff, 0.5); world.add(comet); comet.visible = false;
 let cometIn = rand(12, 20), cometT = 0, wishes = 0;
@@ -202,15 +195,23 @@ function newNight() {
   caught = 0; wishes = 0; fish = target = null;
   order = [...KINDS].sort(() => Math.random() - 0.5);
   order.slice(0, 3).forEach(spawn);
-  order = order.slice(3);
+  order = order.slice(3, 5);
   order.push(WHALE);
   state = 'idle';
 }
 
-function land() {
+// caught: it drifts up close to say hello
+function greet() {
+  state = 'visit'; love = 0; timer = 0; purr = 0; ring.visible = false;
+  fish.mat.emissive.set(fish.k.color); fish.body.scale.setScalar(fish.k.size);
+  burst(fish.g.position, fish.k.color, 24, 1.6);
+  chime([523, 659, 784]); buzz(0.5, 200);
+}
+// then floats off to join your constellation
+function release() {
   const k = fish.k, i = caught++;
+  burst(fish.g.position, k.color, 24, 1.2);
   world.remove(fish.g); creatures.splice(creatures.indexOf(fish), 1); fish = null;
-  // each catch joins a constellation around the moon side of the sky
   const star = glow(k.color, 0.7);
   star.position.set(-4.5 + i * 1.7, 3.6 + Math.sin(i * 2) * 0.5, -8);
   world.add(star); trophies.push(star);
@@ -218,20 +219,12 @@ function land() {
     const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([trophies.at(-2).position, star.position]), new THREE.LineBasicMaterial({ color: 0x8899dd, transparent: true, opacity: 0.6 }));
     world.add(l); trophies.splice(trophies.length - 1, 0, l);
   }
-  chime([523, 659, 784, 1047]); buzz(0.5, 250);
-  noteText = [`You caught ${k.name}!`, k.line]; note = 3.5;
+  chime([659, 784, 1047]);
+  noteText = [`${k.name} joins your sky`, k.line]; note = 3;
   if (k === WHALE) { state = 'end'; timer = 3; return; }
   state = 'idle';
   if (order[0] && order[0] !== WHALE) spawn(order.shift());
-  else if (!creatures.length) { spawn(order.shift()); noteText = ['Something huge is waking up…', k.line]; }
-}
-
-function escape() {
-  chime([330, 247]); buzz(1, 300);
-  noteText = ['Snip! It slipped away.', 'No rush. It is still up there.']; note = 2.5;
-  fish.home.set(rand(-3, 3), rand(-1.4, 2), fish.k === WHALE ? -8 : rand(-7.5, -5));
-  fish.mat.emissive.set(fish.k.color); fish.body.scale.setScalar(fish.k.size);
-  fish = null; state = 'idle';
+  else if (!creatures.length) { spawn(order.shift()); noteText = ['Something huge is waking up\u2026', '']; }
 }
 
 function aimed(origin, dir) {
@@ -246,6 +239,10 @@ function aimed(origin, dir) {
 
 function update(dt, t, origin, dir) {
   note -= dt;
+  // how fast you are moving your pointer, for flicks and strokes
+  const aimNow = dir.clone().applyQuaternion(world.quaternion.clone().invert());
+  aimSpeed = lastAim.angleTo(aimNow) / Math.max(dt, 0.001);
+  lastAim.copy(aimNow);
   const tip = hand.position;
   reticle.visible = state === 'idle' || state === 'title' || state === 'end';
   target = state === 'idle' ? aimed(origin, dir) : null;
@@ -257,7 +254,7 @@ function update(dt, t, origin, dir) {
   creatures.forEach((c) => c.aura.material.opacity = c === target ? 0.8 : 0.35);
 
   if (state === 'title') {
-    say('Moonline', 'Lie back. Fish the sky.', 'Squeeze the side grip to centre the view. Trigger to start.');
+    say('Moonline', 'Lie back. Fish the sky. Pop a few bubbles.', 'Side grip: centre the view. Trigger: start.');
     if (pressed) { newNight(); chime([392, 523, 659]); buzz(0.4, 120); }
   } else if (state === 'idle') {
     if (note > 0) say(noteText[0], noteText[1], `${caught} of 6 stars`);
@@ -268,46 +265,71 @@ function update(dt, t, origin, dir) {
     timer += dt / 0.35;
     hook.position.lerpVectors(castFrom, fish.g.getWorldPosition(V()), Math.min(timer, 1));
     if (timer >= 1) {
-      state = 'reel'; progress = 0.12; strain = 0; pulling = false; timer = rand(...fish.k.calm); beat = 0; fakeIn = rand(0.6, 1.4);
+      state = 'reel'; progress = 0.15; strain = 0; phase = 'calm'; timer = rand(...fish.k.calm); beat = 0; fakeIn = rand(1, 2);
+      flickIn = rand(0.8, 1.6); flickOpen = 0;
       stuck.copy(fish.g.position);
-      chime([880]); buzz(0.9, 120);
+      chime([880]); buzz(0.6, 80);
     }
   } else if (state === 'reel') {
     const k = fish.k;
     timer -= dt; beat -= dt; fakeIn -= dt;
     if (timer <= 0) {
-      pulling = !pulling;
-      timer = rand(...(pulling ? k.pull : k.calm));
-      beat = 0;
-      if (pulling) tone(110, 0.5, 0.15, 0, 'triangle');
+      // calm, then a gentle heads-up, then the pull
+      if (phase === 'calm') { phase = 'warn'; timer = 0.7; tone(330, 0.25, 0.06); buzz(0.3, 40); }
+      else if (phase === 'warn') { phase = 'pull'; timer = rand(...k.pull); beat = 0; }
+      else { phase = 'calm'; timer = rand(...k.calm); tone(660, 0.2, 0.05); }
     }
+    const pulling = phase === 'pull';
     if (beat <= 0) {
-      if (pulling) { buzz(0.9, 90); beat = 0.13; }
-      else if (held) { buzz(0.18, 25); beat = 0.22 - progress * 0.12; tone(500 + progress * 500, 0.05, 0.03); }
+      if (pulling) { buzz(0.4, 60); beat = 0.3; }
+      else if (held) { buzz(0.1, 15); beat = 0.28 - progress * 0.12; }
     }
     let twitch = 0;
-    if (k.fake && !pulling && fakeIn <= 0) { buzz(0.45, 45); fakeIn = rand(0.7, 1.5); twitch = 0.15; }
+    if (k.fake && phase === 'calm' && fakeIn <= 0) { buzz(0.25, 30); fakeIn = rand(1.2, 2.2); twitch = 0.12; }
     if (pulling) {
-      // the first quarter second of a pull is forgiven, so there's time to let go
-      if (held) strain += dt * (beat > 0 ? 0.75 : 0);
-      else strain = Math.max(0, strain - dt * 0.5);
-      progress = Math.max(0.05, progress - dt * 0.035);
+      if (held) strain += dt * 0.6;
+      else strain = Math.max(0, strain - dt * 0.8);
     } else {
-      strain = Math.max(0, strain - dt * 0.4);
+      strain = Math.max(0, strain - dt * 0.6);
       if (held) progress += dt * k.speed;
     }
-    // creature is drawn toward you as you reel
-    const near = stuck.clone().multiplyScalar(1 - progress * 0.6);
-    const jitter = pulling ? 0.12 : twitch;
-    near.x += Math.sin(t * 31) * jitter; near.y += Math.cos(t * 27) * jitter;
-    fish.g.position.lerp(near, Math.min(1, dt * 10));
-    fish.mat.emissive.set(pulling ? 0xff2040 : k.color);
-    fish.body.scale.setScalar(k.size * (k.puffs && pulling ? 1.6 : 1));
+    // a golden ring: flick your wrist for a big haul (no penalty if you skip it)
+    if (flickOpen > 0) {
+      flickOpen -= dt;
+      if (aimSpeed > 2.2) { flickOpen = 0; progress += 0.2; burst(fish.g.position, 0xffd75e, 20, 1.5); chime([988, 1319]); buzz(0.7, 110); }
+    } else if ((flickIn -= dt) <= 0 && phase === 'calm') { flickOpen = 1.3; flickIn = rand(2, 3.5); tone(1200, 0.3, 0.07); buzz(0.35, 30); }
+    // never lose a creature: at worst it swims back a little way
+    if (strain >= 1) { strain = 0; progress = Math.max(0.1, progress - 0.2); phase = 'calm'; timer = rand(...k.calm); tone(220, 0.3, 0.08); buzz(0.5, 120); }
+    const near = stuck.clone().multiplyScalar(1 - Math.min(progress, 1) * 0.55);
+    const jitter = pulling ? 0.09 : twitch;
+    near.x += Math.sin(t * 23) * jitter; near.y += Math.cos(t * 19) * jitter;
+    fish.g.position.lerp(near, Math.min(1, dt * 8));
+    fish.mat.emissive.set(phase === 'calm' ? k.color : 0xff9a3c);
+    fish.body.scale.setScalar(k.size * (k.puffs && pulling ? 1.5 : 1));
+    ring.visible = flickOpen > 0;
+    ring.position.copy(fish.g.position); ring.scale.setScalar(k.size * (1.6 + Math.max(0, flickOpen) * 0.8));
     fish.g.getWorldPosition(hook.position);
-    say(pulling ? 'LET GO!' : 'Hold to reel', `${k.name}  ${'●'.repeat(Math.round(progress * 10))}${'○'.repeat(10 - clamp(Math.round(progress * 10), 0, 10))}`,
-      strain > 0.45 ? 'The line is about to snap…' : pulling ? 'It is pulling. Rest your finger.' : '');
-    if (progress >= 1) land();
-    else if (strain >= 1) escape();
+    const dots = clamp(Math.round(progress * 10), 0, 10);
+    say(flickOpen > 0 ? 'Flick your wrist!' : phase === 'calm' ? 'Hold to reel' : phase === 'warn' ? 'About to tug\u2026' : 'Ease off',
+      `${k.name}  ${'\u25cf'.repeat(dots)}${'\u25cb'.repeat(10 - dots)}`);
+    if (progress >= 1) greet();
+  } else if (state === 'visit') {
+    const k = fish.k;
+    timer += dt; purr -= dt;
+    fish.g.position.lerp(V(0, 0.05, -1.7), Math.min(1, dt * 2.5));
+    fish.g.scale.setScalar(Math.min(1, 0.22 / k.size) + (1 - Math.min(1, timer)) * (1 - Math.min(1, 0.22 / k.size)));
+    fish.aura.material.opacity = 0.12;
+    fish.body.rotation.y += ((['jelly', 'puff'].includes(k.shape) ? 0 : -0.6) - fish.body.rotation.y) * Math.min(1, dt * 3);
+    // stroke it by waving your pointer over it
+    const at = fish.g.getWorldPosition(V());
+    if (timer > 0.6 && dir.angleTo(at.sub(origin)) < 0.3 && aimSpeed > 0.25) {
+      love += dt * 0.55;
+      fish.g.position.y += Math.sin(t * 14) * 0.006;
+      if (purr <= 0) { buzz(0.2, 35); purr = 0.11; if (Math.random() < 0.3) burst(fish.g.position, 0xffffff, 1, 1, heart); }
+    }
+    say(`Hello, ${k.name}!`, 'Wave your pointer over it to stroke it', 'or pull the trigger to let it rise');
+    if (love >= 1) { burst(fish.g.position, 0xffffff, 10, 1, heart); buzz(0.6, 250); release(); }
+    else if ((pressed && timer > 0.8) || timer > 15) release();
   } else if (state === 'end') {
     dawn = Math.min(1, dawn + dt * 0.25);
     timer -= dt;
@@ -335,16 +357,18 @@ function update(dt, t, origin, dir) {
   stars.material.opacity = 1 - dawn * 0.8;
 
   creatures.forEach((c) => animate(c, t, dt));
+  drift(dt, t, origin, dir);
+  if (state !== 'reel') ring.visible = false;
 
   // sagging line from your hand to the hook; taut and red under strain
-  const p = lineGeo.attributes.position, sag = state === 'reel' && (held || pulling) ? 0.02 : 0.35;
+  const p = lineGeo.attributes.position, sag = state === 'reel' && (held || phase === 'pull') ? 0.02 : 0.35;
   for (let i = 0; i < 20; i++) {
     const u = i / 19, v = V().lerpVectors(tip, hook.position, u);
     v.addScaledVector(V(0, -1, 0).applyQuaternion(world.quaternion), Math.sin(u * Math.PI) * sag);
     p.setXYZ(i, v.x, v.y, v.z);
   }
   p.needsUpdate = true;
-  lineMat.color.set(0xffe9a8).lerp(new THREE.Color(0xff2040), clamp(strain, 0, 1));
+  lineMat.color.set(0xffe9a8).lerp(new THREE.Color(0xff7a3c), clamp(strain, 0, 1));
 }
 let idleTarget = null;
 
@@ -417,4 +441,4 @@ button.addEventListener('click', async () => {
 });
 
 // handle for automated play-testing
-window.__game = { get: () => ({ state, fish: fish?.k.name, progress, strain, pulling, caught, dawn }), creatures, world, camera };
+window.__game = { get: () => ({ state, fish: fish?.k.name, progress, strain, phase, flick: flickOpen > 0, love, caught, dawn }), creatures, world, camera, spawn, KINDS, WHALE };
